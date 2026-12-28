@@ -16,7 +16,11 @@ class Sounds(context: Context) {
     enum class Cue(val millis: Long, vararg val notes: Double) {
         CORRECT(60, 587.33, 880.0),
         PASS(120, 392.0, 293.66),
+        /** Last seconds of a round: sound only, so it is not mistaken for an answer. */
         TICK(0, 1046.5),
+        /** Each second before a round, then its start. */
+        COUNT(70, 1046.5),
+        START(400, 783.99, 1174.66),
         END(350, 659.25, 523.25, 392.0),
     }
 

@@ -171,10 +171,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         countdownJob = viewModelScope.launch {
             for (n in 3 downTo 1) {
                 countdown = n
-                sounds.play(Sounds.Cue.TICK)
+                sounds.play(Sounds.Cue.COUNT)
                 delay(1000)
             }
             countdown = null
+            sounds.play(Sounds.Cue.START)
             startRound()
         }
     }

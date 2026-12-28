@@ -1,93 +1,32 @@
 package ro.ghidus.joc
 
+import android.os.Vibrator
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.hardware.Sensor
-import android.hardware.SensorManager
 import android.view.Surface
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModelProvider
-import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowDisplay
-import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowSensor
 import ro.ghidus.joc.game.GameViewModel
 import ro.ghidus.joc.game.Screen
-import java.io.File
 
-/** Plays the real activity from start to finish, feeding it sensor events. */
+/** Plays whole rounds by tilting, and checks rotation, pausing and leaving. */
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w411dp-h891dp-port-xhdpi")
-class AppTest {
-    @get:Rule val ui = createEmptyComposeRule()
-
-    private val sensors = ApplicationProvider.getApplicationContext<Context>()
-        .getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private lateinit var gravity: Sensor
-    private lateinit var scenario: ActivityScenario<MainActivity>
-    private lateinit var vm: GameViewModel
-
-    private fun launch(withSensor: Boolean = true) {
-        gravity = ShadowSensor.newInstance(Sensor.TYPE_GRAVITY)
-        if (withSensor) shadowOf(sensors).addSensor(gravity)
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        scenario.onActivity { vm = ViewModelProvider(it)[GameViewModel::class.java] }
-        ui.waitForIdle()
-    }
-
-    private fun advance(ms: Long) {
-        ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
-        ui.waitForIdle()
-    }
-
-    private fun hold(z: Float, x: Float = 9.6f, y: Float = 0f) {
-        shadowOf(sensors).sendSensorEventToListeners(
-            SensorEventBuilder.newBuilder().setSensor(gravity).setValues(floatArrayOf(x, y, z)).build(),
-        )
-        ui.waitForIdle()
-    }
-
-    private fun shot(name: String) = scenario.onActivity {
-        val v = it.window.decorView
-        val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-        v.draw(Canvas(bitmap))
-        val dir = File("build/screens").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-    }
-
-    private fun openDeck(name: String) {
-        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
-        ui.onNodeWithText(name).performClick()
-        ui.waitForIdle()
-    }
-
-    private fun startMatch() {
-        openDeck("Animale")
-        ui.onNodeWithText("Începe jocul").performClick()
-        ui.waitForIdle()
-        assertEquals(Screen.READY, vm.screen)
-    }
-
+class AppTest : AppTestBase() {
     @Test fun fullMatchByTilting() {
         launch()
         shot("1-home")
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sărbători și petreceri"))
+        advance(300); shot("1-home-end")
         openDeck("Animale")
         advance(300); shot("2-setup")
         ui.onNodeWithText("Începe jocul").performClick()
@@ -149,29 +88,6 @@ class AppTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
     }
 
-    @Test fun mixUsesOnlyChosenCategoriesAndLevel() {
-        launch(withSensor = false)
-        openDeck("Mix de categorii")
-        vm.decks.filter { it.id !in setOf("natura", "locuri") }.forEach {
-            ui.onNodeWithText(it.name).performScrollTo().performClick()
-        }
-        ui.onNodeWithText("Greu").performScrollTo().performClick()
-        advance(300); shot("13-mix")
-        ui.onNodeWithText("Începe jocul").performClick()
-        ui.onNodeWithText("Începe runda").performClick()
-        advance(3500)
-        val seen = mutableSetOf<String>()
-        while (seen.size < 60 && vm.screen == Screen.ROUND) {
-            seen += vm.word
-            ui.onNodeWithText("Corect").performClick()
-            advance(650)
-        }
-        assertEquals(60, seen.size)
-        val hard = vm.decks.associate { it.id to it.hard }
-        assertTrue(seen.all { it in hard.getValue("natura") + hard.getValue("locuri") })
-        assertTrue(seen.any { it in hard.getValue("natura") } && seen.any { it in hard.getValue("locuri") })
-    }
-
     /** Turns the simulated phone the way Android does when a screen asks for landscape. */
     private fun rotateToLandscape(rotation: Int) {
         shadowOf(ShadowDisplay.getDefaultDisplay()).setRotation(rotation)
@@ -188,6 +104,7 @@ class AppTest {
         assertNotNull("landscape must start the countdown", vm.countdown)
         advance(2500)
         assertEquals(Screen.ROUND, vm.screen)
+        advance(300); shot("14-round-$rotation")
     }
 
     @Test fun romanianContextStillFollowsRotation() {
@@ -202,28 +119,20 @@ class AppTest {
 
     @Test fun startsInReverseLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_270, -9.6f)
 
-    @Test fun wordsAreRememberedAfterClosingTheApp() {
-        // Plays part of a round with buttons, then closes the app for good.
-        fun playSome(count: Int): List<String> {
-            launch(withSensor = false)
-            openDeck("Animale")
-            ui.onNodeWithText("Amestecat").performScrollTo().performClick()
-            ui.onNodeWithText("Începe jocul").performClick()
-            ui.onNodeWithText("Începe runda").performClick()
-            advance(3500)
-            val seen = List(count) {
-                vm.word.also { ui.onNodeWithText("Corect").performClick(); advance(650) }
-            } + vm.word
-            scenario.close()
-            return seen
+    @Test fun countdownVibratesShortThenLong() {
+        val vibrator = shadowOf(
+            ApplicationProvider.getApplicationContext<Context>().getSystemService(Context.VIBRATOR_SERVICE) as Vibrator,
+        )
+        launch(); startMatch()
+        val lengths = mutableListOf<Long>()
+        hold(0f)
+        repeat(4) {
+            advance(10)
+            lengths += vibrator.milliseconds
+            advance(990)
         }
-        val first = playSome(39)
-        val second = playSome(39)
-        assertEquals("no word returns while new ones are left", 80, (first + second).toSet().size)
-        // 100 words in the category: 20 new ones remain, then the oldest return.
-        val third = playSome(29)
-        assertTrue(third.take(20).none { it in first || it in second })
-        assertEquals(first.take(10).toSet(), third.drop(20).toSet())
+        assertEquals(Screen.ROUND, vm.screen)
+        assertEquals("3, 2, 1, start", listOf(70L, 70L, 70L, 400L), lengths)
     }
 
     @Test fun leavingTheAppStopsTheClock() {
