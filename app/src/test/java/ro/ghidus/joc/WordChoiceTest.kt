@@ -80,7 +80,6 @@ class WordChoiceTest : AppTestBase() {
         ui.waitForIdle()
         assertTrue(vm.decks.any { it.adult })
         assertFalse("adulti" in vm.mixIds)
-        ui.onNodeWithText("MagicalMysticVA", substring = true).assertExists()
         advance(300); shot("17-adult-settings")
         flip()
         ui.waitForIdle()

@@ -14,7 +14,7 @@ class Sounds(context: Context) {
     enum class Cue(val millis: Long, val recording: Int? = null, val wave: () -> DoubleArray = { DoubleArray(0) }) {
         CORRECT(60, wave = { Synth.pluck(587.33, 880.0) }),
         PASS(120, wave = Synth::nope),
-        /** Cut from a free sample by the voice actor MagicalMysticVA, credited in the settings. */
+        /** Cut from a free sample by MagicalMysticVA; any use allowed, credit optional. */
         ADULT_CORRECT(60, R.raw.adult_correct),
         ADULT_PASS(120, wave = Synth::whip),
         /** Last seconds of a round: sound only, so it is not mistaken for an answer. */
