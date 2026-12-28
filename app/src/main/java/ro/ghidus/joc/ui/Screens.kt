@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ro.ghidus.joc.R
@@ -116,8 +117,10 @@ private fun Page(
 @Composable
 private fun Home(vm: GameViewModel) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
+    // Room for the emblem and three lines of text, whatever text size the phone uses.
+    val cardHeight = 118.dp + with(LocalDensity.current) { (20.sp.toDp() * 1.08f) * 3 } + 4.dp
     LazyVerticalGrid(
-        GridCells.Adaptive(150.dp),
+        GridCells.Adaptive(130.dp),
         contentPadding = PaddingValues(
             start = 20.dp, end = 20.dp,
             top = insets.calculateTopPadding() + 16.dp, bottom = insets.calculateBottomPadding() + 20.dp,
@@ -153,13 +156,13 @@ private fun Home(vm: GameViewModel) {
         }
         itemsIndexed(vm.decks, key = { _, d -> d.id }) { i, deck ->
             Column(
-                Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().height(cardHeight).clip(RoundedCornerShape(14.dp))
                     .background(deckColors[(i + i / 4 * 2) % deckColors.size])
-                    .clickable(role = Role.Button) { vm.chooseDeck(deck) }.padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .clickable(role = Role.Button) { vm.chooseDeck(deck) }.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                DeckEmblem(deck.id, Plum, Modifier.size(92.dp))
-                Text(deck.name, color = Plum, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Black)
+                DeckEmblem(deck.id, Plum, Modifier.size(80.dp))
+                FittedText(deck.name, Modifier.weight(1f).fillMaxWidth(), Alignment.BottomStart, TextAlign.Start, largest = with(LocalDensity.current) { 20.sp.toDp() }, smallest = 11.dp, step = 1)
             }
         }
     }
@@ -366,22 +369,29 @@ private fun Round(vm: GameViewModel) {
 
 /** Shows text as large as it fits, wrapping only between words. */
 @Composable
-private fun FittedWord(text: String, modifier: Modifier) = BoxWithConstraints(modifier, Alignment.Center) {
+private fun FittedWord(text: String, modifier: Modifier) =
+    FittedText(text, modifier, Alignment.Center, TextAlign.Center, largest = 150.dp, smallest = 24.dp, step = 6)
+
+@Composable
+private fun FittedText(
+    text: String, modifier: Modifier, place: Alignment, align: TextAlign, largest: Dp, smallest: Dp, step: Int,
+) = BoxWithConstraints(modifier, place) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val width = constraints.maxWidth
     val height = constraints.maxHeight
-    val style = remember(text, width, height, density) {
+    val style = remember(text, width, height, density, largest) {
         fun at(px: Int) = with(density) {
-            TextStyle(color = Plum, fontSize = px.toSp(), lineHeight = (px * 1.08f).toSp(), fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            TextStyle(color = Plum, fontSize = px.toSp(), lineHeight = (px * 1.08f).toSp(), fontWeight = FontWeight.Black, textAlign = align)
         }
         fun fits(px: Int): Boolean {
             val style = at(px)
             return text.split(' ').all { measurer.measure(it, style, softWrap = false).size.width <= width } &&
                 measurer.measure(text, style, constraints = Constraints(maxWidth = width)).size.height <= height
         }
-        val largest = with(density) { 150.dp.roundToPx() }
-        at((largest downTo 24 step 6).firstOrNull(::fits) ?: 24)
+        val top = with(density) { largest.roundToPx() }
+        val bottom = with(density) { smallest.roundToPx() }
+        at((top downTo bottom step step).firstOrNull(::fits) ?: bottom)
     }
     Text(text, style = style)
 }

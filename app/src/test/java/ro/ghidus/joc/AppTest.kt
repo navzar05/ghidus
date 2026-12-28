@@ -1,5 +1,7 @@
 package ro.ghidus.joc
 
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import android.os.Vibrator
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -213,4 +215,36 @@ class AppTest : AppTestBase() {
             shot("12-long-$i")
         }
     }
+
+    /** Every category name must be whole on its card: nothing cut off, no word split between lines. */
+    private fun checkCards(name: String) {
+        launch()
+        vm.updateAdult(true)
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("18+"))
+        shot("19-cards-$name-end")
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Obiecte din casă"))
+        shot("19-cards-$name")
+        vm.decks.forEach { deck ->
+            ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(deck.name))
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(deck.name, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val room = layout.layoutInput.constraints
+            val widest = (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+            val text = "${deck.name}: $widest x ${layout.multiParagraph.height} in ${room.maxWidth} x ${room.maxHeight}"
+            assertTrue(text, widest <= room.maxWidth && layout.multiParagraph.height <= room.maxHeight)
+            for (line in 0 until layout.lineCount - 1) {
+                val end = layout.getLineEnd(line)
+                assertTrue("${deck.name} splits a word", deck.name[end - 1] in " -")
+            }
+        }
+    }
+
+    @Test fun cardsFitOnANormalPhone() = checkCards("normal")
+
+    @Test @Config(qualifiers = "ro-w320dp-h640dp-port-xhdpi") fun cardsFitOnASmallPhone() = checkCards("small")
+
+    @Test @Config(qualifiers = "ro-w360dp-h740dp-port-xhdpi", fontScale = 1.5f)
+    fun cardsFitWithLargeText() = checkCards("large-text")
 }
