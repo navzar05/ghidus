@@ -2,10 +2,12 @@ package ro.ghidus.joc
 
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.view.Surface
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
@@ -17,10 +19,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.SensorEventBuilder
+import org.robolectric.shadows.ShadowDisplay
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowSensor
 import ro.ghidus.joc.game.GameViewModel
@@ -53,9 +57,9 @@ class AppTest {
         ui.waitForIdle()
     }
 
-    private fun hold(z: Float, x: Float = 9.6f) {
+    private fun hold(z: Float, x: Float = 9.6f, y: Float = 0f) {
         shadowOf(sensors).sendSensorEventToListeners(
-            SensorEventBuilder.newBuilder().setSensor(gravity).setValues(floatArrayOf(x, 0f, z)).build(),
+            SensorEventBuilder.newBuilder().setSensor(gravity).setValues(floatArrayOf(x, y, z)).build(),
         )
         ui.waitForIdle()
     }
@@ -167,6 +171,36 @@ class AppTest {
         assertTrue(seen.all { it in hard.getValue("natura") + hard.getValue("locuri") })
         assertTrue(seen.any { it in hard.getValue("natura") } && seen.any { it in hard.getValue("locuri") })
     }
+
+    /** Turns the simulated phone the way Android does when a screen asks for landscape. */
+    private fun rotateToLandscape(rotation: Int) {
+        shadowOf(ShadowDisplay.getDefaultDisplay()).setRotation(rotation)
+        RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
+        scenario.onActivity { it.onConfigurationChanged(RuntimeEnvironment.getApplication().resources.configuration) }
+        ui.waitForIdle()
+    }
+
+    private fun checkStartsOnlyInLandscape(rotation: Int, x: Float) {
+        launch(); startMatch(); rotateToLandscape(rotation)
+        hold(z = 0f, x = 0f, y = 9.6f); advance(1000)
+        assertNull("portrait must not start the countdown", vm.countdown)
+        hold(z = 0f, x = x); advance(1000)
+        assertNotNull("landscape must start the countdown", vm.countdown)
+        advance(2500)
+        assertEquals(Screen.ROUND, vm.screen)
+    }
+
+    @Test fun romanianContextStillFollowsRotation() {
+        val context = MainActivity.inRomanian(ApplicationProvider.getApplicationContext())
+        assertEquals("ro", context.resources.configuration.locales[0].language)
+        assertEquals(Configuration.ORIENTATION_PORTRAIT, context.resources.configuration.orientation)
+        RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
+        assertEquals(Configuration.ORIENTATION_LANDSCAPE, context.resources.configuration.orientation)
+    }
+
+    @Test fun startsInLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_90, 9.6f)
+
+    @Test fun startsInReverseLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_270, -9.6f)
 
     @Test fun leavingTheAppStopsTheClock() {
         launch(); startMatch()

@@ -3,6 +3,7 @@ package ro.ghidus.joc
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Point
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -31,12 +32,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private val gravity = FloatArray(3)
     private var primed = false
 
-    /** The game is only in Romanian, so use Romanian plural rules whatever the phone's language. */
-    override fun attachBaseContext(base: Context) {
-        val config = Configuration(base.resources.configuration)
-        config.setLocale(Locale.forLanguageTag("ro"))
-        super.attachBaseContext(base.createConfigurationContext(config))
-    }
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(inRomanian(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -92,9 +88,20 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     /** Sensor axes follow the device's natural orientation, which is landscape on some tablets. */
     @Suppress("DEPRECATION")
     private fun isNaturallyLandscape(): Boolean {
-        val rotation = windowManager.defaultDisplay.rotation
-        val unrotated = rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        return unrotated == landscape
+        val display = windowManager.defaultDisplay
+        val size = Point().also(display::getRealSize)
+        val unrotated = display.rotation == Surface.ROTATION_0 || display.rotation == Surface.ROTATION_180
+        return unrotated == (size.x > size.y)
+    }
+
+    companion object {
+        /**
+         * The game is only in Romanian, so use Romanian plural rules whatever the phone's language.
+         * Only the locale is overridden: copying the whole configuration would also freeze the
+         * orientation at its launch value.
+         */
+        fun inRomanian(base: Context): Context = base.createConfigurationContext(
+            Configuration().apply { setLocale(Locale.forLanguageTag("ro")) },
+        )
     }
 }
