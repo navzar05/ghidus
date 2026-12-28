@@ -38,6 +38,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     )
         private set
     private var matchWords = emptyList<String>()
+    private val history = WordHistory(prefs.getString("history", null).orEmpty().split('\n').filter { it.isNotEmpty() })
 
     // Settings, remembered between launches.
     var soundOn by mutableStateOf(prefs.getBoolean("sound", true))
@@ -121,13 +122,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val names = List(teamCount) { teamNames[it].trim().ifEmpty { defaultName(it + 1) } }
         val chosen = deck?.let(::listOf) ?: decks.filter { it.id in mixIds }
         matchWords = chosen.flatMap { it.words(difficulty) }
-        engine = GameEngine(matchWords, MatchConfig(names, rounds, seconds))
+        engine = GameEngine(matchWords, MatchConfig(names, rounds, seconds), recent = history.words)
         prepareTurn()
     }
 
     fun playAgain() {
         val old = engine ?: return
-        engine = GameEngine(matchWords, old.config)
+        engine = GameEngine(matchWords, old.config, recent = history.words)
         prepareTurn()
     }
 
@@ -181,6 +182,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun startRound() {
         tilt.reset()
         screen = Screen.ROUND
+        rememberWord()
         val deadline = now() + millisLeft
         timerJob = viewModelScope.launch {
             while (true) {
@@ -215,6 +217,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         engine!!.nextWord()
         feedback = null
         sync()
+        rememberWord()
+    }
+
+    private fun rememberWord() {
+        history.record(word)
+        prefs.edit { putString("history", history.words.joinToString("\n")) }
     }
 
     fun toggleAnswer(index: Int) { engine!!.toggle(index); sync() }

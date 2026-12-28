@@ -12,11 +12,36 @@ data class Answer(val word: String, val guessed: Boolean)
 
 data class Standing(val place: Int, val team: String, val score: Int)
 
-/** Deals words in random order and repeats none until every word has been used. */
-class WordBag(words: List<String>, private val random: Random = Random.Default) {
+/**
+ * Words shown in earlier rounds and matches, oldest first. Saved between launches so
+ * that new matches start with words the players have not seen lately.
+ */
+class WordHistory(saved: List<String> = emptyList()) {
+    private val shown = LinkedHashSet(saved)
+    val words: List<String> get() = shown.toList()
+
+    fun record(word: String) {
+        shown.remove(word)
+        shown.add(word)
+    }
+}
+
+/**
+ * Deals words in random order and repeats none until every word has been used.
+ * Words in [recent] (oldest first) come after all the others, the oldest ones first.
+ */
+class WordBag(words: List<String>, private val random: Random = Random.Default, recent: List<String> = emptyList()) {
     private val all = words.distinct().also { require(it.isNotEmpty()) }
     private val remaining = ArrayDeque<String>()
     private var last: String? = null
+
+    init {
+        val inDeck = all.toSet()
+        val seen = recent.filter { it in inDeck }
+        remaining.addAll((all - seen.toSet()).shuffled(random))
+        // Shuffle within small groups, so old words return first but not in the same order.
+        seen.chunked(10).forEach { remaining.addAll(it.shuffled(random)) }
+    }
 
     fun next(): String {
         if (remaining.isEmpty()) {
@@ -29,8 +54,13 @@ class WordBag(words: List<String>, private val random: Random = Random.Default) 
 }
 
 /** Rules and scoring for one match. Holds no Android code, so it can be unit tested. */
-class GameEngine(words: List<String>, val config: MatchConfig, random: Random = Random.Default) {
-    private val bag = WordBag(words, random)
+class GameEngine(
+    words: List<String>,
+    val config: MatchConfig,
+    random: Random = Random.Default,
+    recent: List<String> = emptyList(),
+) {
+    private val bag = WordBag(words, random, recent)
     private val scores = IntArray(config.teams.size)
     private var turn = 0
     private val totalTurns = config.teams.size * config.roundsPerTeam

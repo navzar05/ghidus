@@ -202,6 +202,30 @@ class AppTest {
 
     @Test fun startsInReverseLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_270, -9.6f)
 
+    @Test fun wordsAreRememberedAfterClosingTheApp() {
+        // Plays part of a round with buttons, then closes the app for good.
+        fun playSome(count: Int): List<String> {
+            launch(withSensor = false)
+            openDeck("Animale")
+            ui.onNodeWithText("Amestecat").performScrollTo().performClick()
+            ui.onNodeWithText("Începe jocul").performClick()
+            ui.onNodeWithText("Începe runda").performClick()
+            advance(3500)
+            val seen = List(count) {
+                vm.word.also { ui.onNodeWithText("Corect").performClick(); advance(650) }
+            } + vm.word
+            scenario.close()
+            return seen
+        }
+        val first = playSome(39)
+        val second = playSome(39)
+        assertEquals("no word returns while new ones are left", 80, (first + second).toSet().size)
+        // 100 words in the category: 20 new ones remain, then the oldest return.
+        val third = playSome(29)
+        assertTrue(third.take(20).none { it in first || it in second })
+        assertEquals(first.take(10).toSet(), third.drop(20).toSet())
+    }
+
     @Test fun leavingTheAppStopsTheClock() {
         launch(); startMatch()
         hold(0f); advance(3500); hold(0f); advance(10_000)

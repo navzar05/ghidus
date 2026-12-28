@@ -67,6 +67,22 @@ class GameTest {
         dealt.zipWithNext().forEach { (a, b) -> assertNotEquals(a, b) }
     }
 
+    @Test fun recentWordsComeLastOldestFirst() {
+        val words = List(50) { "w$it" }
+        val recent = List(30) { "w$it" }
+        val bag = WordBag(words, Random(5), recent + "from another deck")
+        val dealt = List(50) { bag.next() }
+        assertEquals(words.drop(30).toSet(), dealt.take(20).toSet())
+        assertEquals(recent.take(10).toSet(), dealt.subList(20, 30).toSet())
+        assertEquals(recent.takeLast(10).toSet(), dealt.takeLast(10).toSet())
+    }
+
+    @Test fun seeingAWordAgainMakesItRecent() {
+        val history = WordHistory(listOf("a", "b", "c"))
+        history.record("a")
+        assertEquals(listOf("b", "c", "a"), history.words)
+    }
+
     @Test fun decksAreClean() {
         val decks = DeckRepository.parse(File("src/main/assets/decks.json").readText())
         assertEquals(8, decks.size)
