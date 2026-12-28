@@ -226,7 +226,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun answer(result: Tilt) {
         if (screen != Screen.ROUND || feedback != null) return
         engine!!.answer(result == Tilt.CORRECT)
-        sounds.play(if (result == Tilt.CORRECT) Sounds.Cue.CORRECT else Sounds.Cue.PASS)
+        sounds.play(Sounds.Cue.forAnswer(result == Tilt.CORRECT, isAdultWord))
         feedback = result
         feedbackUntil = now() + FEEDBACK_MS
         sync()
