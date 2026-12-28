@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import ro.ghidus.joc.audio.Sounds
 import ro.ghidus.joc.data.Deck
 import ro.ghidus.joc.data.DeckRepository
+import ro.ghidus.joc.data.Difficulty
 
 enum class Screen { HOME, HELP, SETTINGS, SETUP, READY, ROUND, RESULT, FINAL }
 
@@ -27,8 +28,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val decks = DeckRepository.load(app)
     var screen by mutableStateOf(Screen.HOME)
         private set
-    var deck by mutableStateOf(decks.first())
+    /** The chosen category, or null for a mix of the categories in [mixIds]. */
+    var deck by mutableStateOf<Deck?>(null)
         private set
+    var mixIds by mutableStateOf(savedMix())
+        private set
+    var difficulty by mutableStateOf(
+        Difficulty.entries.firstOrNull { it.name == prefs.getString("difficulty", null) } ?: Difficulty.ALL,
+    )
+        private set
+    private var matchWords = emptyList<String>()
 
     // Settings, remembered between launches.
     var soundOn by mutableStateOf(prefs.getBoolean("sound", true))
@@ -88,21 +97,37 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSeconds(n: Int) { seconds = n }
 
     fun open(target: Screen) { screen = target }
-    fun chooseDeck(d: Deck) { deck = d; screen = Screen.SETUP }
+    fun updateDifficulty(d: Difficulty) { difficulty = d }
+
+    /** Adds or removes a category from the mix; the last one always stays. */
+    fun toggleMix(id: String) {
+        val next = if (id in mixIds) mixIds - id else mixIds + id
+        if (next.isNotEmpty()) mixIds = next
+    }
+
+    private fun savedMix(): Set<String> {
+        val all = decks.map { it.id }.toSet()
+        return prefs.getStringSet("mix", null).orEmpty().intersect(all).ifEmpty { all }
+    }
+
+    fun chooseDeck(d: Deck?) { deck = d; screen = Screen.SETUP }
 
     fun startMatch(defaultName: (Int) -> String) {
         prefs.edit {
             putInt("teams", teamCount); putInt("rounds", rounds); putInt("seconds", seconds)
+            putString("difficulty", difficulty.name); putStringSet("mix", mixIds)
             teamNames.forEachIndexed { i, n -> putString("team$i", n) }
         }
         val names = List(teamCount) { teamNames[it].trim().ifEmpty { defaultName(it + 1) } }
-        engine = GameEngine(deck.words, MatchConfig(names, rounds, seconds))
+        val chosen = deck?.let(::listOf) ?: decks.filter { it.id in mixIds }
+        matchWords = chosen.flatMap { it.words(difficulty) }
+        engine = GameEngine(matchWords, MatchConfig(names, rounds, seconds))
         prepareTurn()
     }
 
     fun playAgain() {
         val old = engine ?: return
-        engine = GameEngine(deck.words, old.config)
+        engine = GameEngine(matchWords, old.config)
         prepareTurn()
     }
 

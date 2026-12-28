@@ -3,6 +3,7 @@ package ro.ghidus.joc
 import org.junit.Assert.*
 import org.junit.Test
 import ro.ghidus.joc.data.DeckRepository
+import ro.ghidus.joc.data.Difficulty
 import ro.ghidus.joc.game.*
 import java.io.File
 import kotlin.random.Random
@@ -69,8 +70,12 @@ class GameTest {
     @Test fun decksAreClean() {
         val decks = DeckRepository.parse(File("src/main/assets/decks.json").readText())
         assertEquals(8, decks.size)
-        decks.forEach { assertEquals(it.id, 60, it.words.size) }
-        val words = decks.flatMap { it.words }
+        decks.forEach {
+            assertEquals(it.id, 60, it.easy.size)
+            assertEquals(it.id, 40, it.hard.size)
+            assertEquals(it.id, 100, it.words(Difficulty.ALL).size)
+        }
+        val words = decks.flatMap { it.words(Difficulty.ALL) }
         assertTrue(words.all { it.isNotBlank() && it == it.trim() })
         assertEquals(words.size, words.map { it.lowercase() }.toSet().size)
         assertTrue("cedilla instead of comma-below", words.none { w -> w.any { it in "şţŞŢ" } })

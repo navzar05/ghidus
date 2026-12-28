@@ -68,8 +68,14 @@ class AppTest {
         File(dir, "$name.png").outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
     }
 
+    private fun openDeck(name: String) {
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+        ui.onNodeWithText(name).performClick()
+        ui.waitForIdle()
+    }
+
     private fun startMatch() {
-        ui.onNodeWithText("Animale").performClick()
+        openDeck("Animale")
         ui.onNodeWithText("Începe jocul").performClick()
         ui.waitForIdle()
         assertEquals(Screen.READY, vm.screen)
@@ -78,7 +84,7 @@ class AppTest {
     @Test fun fullMatchByTilting() {
         launch()
         shot("1-home")
-        ui.onNodeWithText("Animale").performClick()
+        openDeck("Animale")
         advance(300); shot("2-setup")
         ui.onNodeWithText("Începe jocul").performClick()
         ui.waitForIdle(); advance(300)
@@ -137,6 +143,29 @@ class AppTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_LOCKED, orientation())
         advance(61_000)
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation())
+    }
+
+    @Test fun mixUsesOnlyChosenCategoriesAndLevel() {
+        launch(withSensor = false)
+        openDeck("Mix de categorii")
+        vm.decks.filter { it.id !in setOf("natura", "locuri") }.forEach {
+            ui.onNodeWithText(it.name).performScrollTo().performClick()
+        }
+        ui.onNodeWithText("Greu").performScrollTo().performClick()
+        advance(300); shot("13-mix")
+        ui.onNodeWithText("Începe jocul").performClick()
+        ui.onNodeWithText("Începe runda").performClick()
+        advance(3500)
+        val seen = mutableSetOf<String>()
+        while (seen.size < 60 && vm.screen == Screen.ROUND) {
+            seen += vm.word
+            ui.onNodeWithText("Corect").performClick()
+            advance(650)
+        }
+        assertEquals(60, seen.size)
+        val hard = vm.decks.associate { it.id to it.hard }
+        assertTrue(seen.all { it in hard.getValue("natura") + hard.getValue("locuri") })
+        assertTrue(seen.any { it in hard.getValue("natura") } && seen.any { it in hard.getValue("locuri") })
     }
 
     @Test fun leavingTheAppStopsTheClock() {

@@ -20,6 +20,13 @@
     <string name="buttons">Butoane în loc de înclinare</string>
     <string name="buttons_hint">Un prieten apasă Corect sau Pas pe ecran.</string>
     <string name="no_sensor">Telefonul nu are senzor de înclinare, așa că jocul folosește butoane.</string>
+    <string name="mix">Mix de categorii</string>
+    <string name="mix_hint">Cuvinte amestecate din categoriile alese de tine</string>
+    <string name="mix_pick">Ce categorii intră în mix?</string>
+    <string name="difficulty">Dificultate</string>
+    <string name="easy">Ușor</string>
+    <string name="hard">Greu</string>
+    <string name="all_levels">Amestecat</string>
     <string name="teams">Echipe</string>
     <string name="team_default">Echipa %1$d</string>
     <string name="rounds">Runde pentru fiecare echipă</string>

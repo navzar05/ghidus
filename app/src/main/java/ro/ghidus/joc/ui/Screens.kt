@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ro.ghidus.joc.R
+import ro.ghidus.joc.data.Difficulty
 import ro.ghidus.joc.game.GameViewModel
 import ro.ghidus.joc.game.Screen
 import ro.ghidus.joc.game.Tilt
@@ -123,6 +124,19 @@ private fun Home(vm: GameViewModel) {
                 }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PlumLight)
+                    .clickable(role = Role.Button) { vm.chooseDeck(null) }.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DeckEmblem("mix", Mustard, Modifier.size(76.dp))
+                Column {
+                    Text(stringResource(R.string.mix), color = Cream, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text(stringResource(R.string.mix_hint), color = Muted, fontSize = 16.sp)
+                }
+            }
+        }
         itemsIndexed(vm.decks, key = { _, d -> d.id }) { i, deck ->
             Column(
                 Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(14.dp))
@@ -180,11 +194,21 @@ private fun SwitchRow(label: String, hint: String?, on: Boolean, enabled: Boolea
 @Composable
 private fun Setup(vm: GameViewModel) {
     val context = androidx.compose.ui.platform.LocalResources.current
-    Page(vm.deck.name, vm::back, action = {
+    Page(vm.deck?.name ?: stringResource(R.string.mix), vm::back, action = {
         BigButton(stringResource(R.string.start), Modifier.fillMaxWidth()) {
             vm.startMatch { context.getString(R.string.team_default, it) }
         }
     }) {
+        if (vm.deck == null) MixPicker(vm)
+        Choice(stringResource(R.string.difficulty), Difficulty.entries, vm.difficulty, vm::updateDifficulty) {
+            stringResource(
+                when (it) {
+                    Difficulty.EASY -> R.string.easy
+                    Difficulty.HARD -> R.string.hard
+                    Difficulty.ALL -> R.string.all_levels
+                },
+            )
+        }
         Stepper(stringResource(R.string.teams), vm.teamCount, 2..GameViewModel.MAX_TEAMS, vm::updateTeamCount)
         repeat(vm.teamCount) { i ->
             OutlinedTextField(
@@ -194,19 +218,44 @@ private fun Setup(vm: GameViewModel) {
             )
         }
         Stepper(stringResource(R.string.rounds), vm.rounds, 1..5, vm::updateRounds)
-        Text(stringResource(R.string.duration), color = Cream, fontSize = 18.sp)
+        Choice(stringResource(R.string.duration), listOf(60, 90, 120), vm.seconds, vm::updateSeconds) {
+            stringResource(R.string.seconds_short, it)
+        }
+    }
+}
+
+@Composable
+private fun <T> Choice(label: String, options: List<T>, value: T, set: (T) -> Unit, name: @Composable (T) -> String) =
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, color = Cream, fontSize = 18.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(60, 90, 120).forEach { s ->
-                val chosen = vm.seconds == s
+            options.forEach { option ->
+                val chosen = option == value
                 Box(
-                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (chosen) Mustard else PlumLight)
-                        .selectable(chosen, role = Role.RadioButton) { vm.updateSeconds(s) },
+                        .selectable(chosen, role = Role.RadioButton) { set(option) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(R.string.seconds_short, s), color = if (chosen) Plum else Cream, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(name(option), color = if (chosen) Plum else Cream, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+
+@Composable
+private fun MixPicker(vm: GameViewModel) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Text(stringResource(R.string.mix_pick), color = Cream, fontSize = 18.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        vm.decks.forEach { d ->
+            val on = d.id in vm.mixIds
+            Text(
+                d.name,
+                Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) Mint else PlumLight)
+                    .toggleable(on, role = Role.Checkbox) { vm.toggleMix(d.id) }
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                color = if (on) Plum else Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            )
         }
     }
 }
