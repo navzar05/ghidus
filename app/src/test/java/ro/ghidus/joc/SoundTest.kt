@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import ro.ghidus.joc.audio.Sounds.Cue
 import ro.ghidus.joc.audio.Synth
+import ro.ghidus.joc.audio.readWav
 import java.io.ByteArrayInputStream
 import java.io.File
 import javax.sound.sampled.AudioFileFormat
@@ -21,7 +22,10 @@ class SoundTest {
     }
 
     @Test fun soundsAreAudibleShortAndClean() = Cue.entries.forEach { cue ->
-        val wave = cue.wave()
+        val wave = if (cue.recording == null) cue.wave() else {
+            val samples = readWav(File("src/main/res/raw/adult_correct.wav").readBytes())
+            DoubleArray(samples.size) { samples[it] / 32768.0 }
+        }
         assertTrue("$cue has bad samples", wave.all { it.isFinite() })
         assertTrue("$cue level", wave.maxOf { abs(it) } in 0.3..1.0)
         assertTrue("$cue length", wave.size / Synth.RATE.toDouble() in 0.2..1.1)

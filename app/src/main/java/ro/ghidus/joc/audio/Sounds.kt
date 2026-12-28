@@ -7,20 +7,22 @@ import android.media.AudioTrack
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import ro.ghidus.joc.R
 
-/** Plays short sounds synthesised at start-up; the app ships no audio files. */
+/** Plays short sounds, nearly all of them synthesised at start-up. */
 class Sounds(context: Context) {
-    enum class Cue(val millis: Long, val wave: () -> DoubleArray) {
-        CORRECT(60, { Synth.pluck(587.33, 880.0) }),
-        PASS(120, Synth::nope),
-        ADULT_CORRECT(60, Synth::moan),
-        ADULT_PASS(120, Synth::whip),
+    enum class Cue(val millis: Long, val recording: Int? = null, val wave: () -> DoubleArray = { DoubleArray(0) }) {
+        CORRECT(60, wave = { Synth.pluck(587.33, 880.0) }),
+        PASS(120, wave = Synth::nope),
+        /** Cut from a free sample by the voice actor MagicalMysticVA, credited in the settings. */
+        ADULT_CORRECT(60, R.raw.adult_correct),
+        ADULT_PASS(120, wave = Synth::whip),
         /** Last seconds of a round: sound only, so it is not mistaken for an answer. */
-        TICK(0, { Synth.pluck(1046.5) }),
+        TICK(0, wave = { Synth.pluck(1046.5) }),
         /** Each second before a round, then its start. */
-        COUNT(70, { Synth.pluck(1046.5) }),
-        START(400, { Synth.pluck(783.99, 1174.66) }),
-        END(350, { Synth.pluck(659.25, 523.25, 392.0) });
+        COUNT(70, wave = { Synth.pluck(1046.5) }),
+        START(400, wave = { Synth.pluck(783.99, 1174.66) }),
+        END(350, wave = { Synth.pluck(659.25, 523.25, 392.0) });
 
         companion object {
             fun forAnswer(correct: Boolean, adult: Boolean) = when {
@@ -36,7 +38,7 @@ class Sounds(context: Context) {
     @Suppress("DEPRECATION")
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     private val tracks: Map<Cue, AudioTrack> = Cue.entries.mapNotNull { cue ->
-        runCatching { cue to track(Synth.toPcm(cue.wave())) }.getOrNull()
+        runCatching { cue to track(samples(context, cue)) }.getOrNull()
     }.toMap()
 
     fun play(cue: Cue) {
@@ -61,6 +63,10 @@ class Sounds(context: Context) {
             v.vibrate(millis)
         }
     }
+
+    private fun samples(context: Context, cue: Cue) = cue.recording?.let { id ->
+        readWav(context.resources.openRawResource(id).use { it.readBytes() })
+    } ?: Synth.toPcm(cue.wave())
 
     private fun track(pcm: ShortArray) = AudioTrack(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)

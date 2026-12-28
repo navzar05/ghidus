@@ -195,6 +195,7 @@ private fun Settings(vm: GameViewModel) = Page(stringResource(R.string.settings)
     SwitchRow(stringResource(R.string.adult), stringResource(R.string.adult_hint), vm.adultOn, true) {
         if (it) askAge = true else vm.updateAdult(false)
     }
+    if (vm.adultOn) Text(stringResource(R.string.voice_credit), color = Muted, fontSize = 14.sp)
     if (askAge) AlertDialog(
         onDismissRequest = { askAge = false },
         title = { Text(stringResource(R.string.adult_title)) },

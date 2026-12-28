@@ -2,14 +2,16 @@ package ro.ghidus.joc.audio
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.tanh
 import kotlin.random.Random
 
-/** Every sound in the game, computed from scratch as samples between -1 and 1. */
+/** Sounds computed from scratch as samples between -1 and 1. */
 object Synth {
-    const val RATE = 22050
+    const val RATE = 44100
 
     /** Plucked notes, one after another. */
     fun pluck(vararg notes: Double): DoubleArray {
@@ -37,55 +39,31 @@ object Synth {
         buzz * fade(local, length, 0.006, 0.03)
     }.normalized(0.6)
 
-    /** A rising swish, then a sharp crack. */
+    /** A quick swish, then a loud crack that bounces off the walls. */
     fun whip(): DoubleArray {
         val noise = Random(7)
-        var low = 0.0
-        var lower = 0.0
-        return samples(0.5) { t ->
+        val swish = Resonator()
+        val snap = Resonator()
+        val dry = samples(0.75) { t ->
             val white = noise.nextDouble(-1.0, 1.0)
             if (t < CRACK) {
                 val rise = t / CRACK
-                // The gap between two low-pass filters is a band that climbs as the whip speeds up.
-                low += (0.08 + 0.5 * rise) * (white - low)
-                lower += (0.02 + 0.2 * rise) * (white - lower)
-                (low - lower) * rise.pow(3) * 0.7
+                swish.next(white, 500 + 3500 * rise * rise, 900.0) * rise.pow(4) * 0.5
             } else {
                 val after = t - CRACK
-                white * (exp(-after * 170) + 0.16 * exp(-after * 17))
+                // The tip breaks the sound barrier: one hard pressure jump, then a bright burst.
+                val jump = if (after < 0.0012) 1 - after / 0.0006 else 0.0
+                val burst = white * exp(-after * 320) + snap.next(white, 2600.0, 1800.0) * 2.5 * exp(-after * 55)
+                tanh(6 * (jump + burst))
             }
-        }.normalized(0.9)
-    }
-
-    /** A short comic "mmm-aah" by a grown woman's voice: harmonics shaped by vowel resonances. */
-    fun moan(): DoubleArray {
-        val length = 1.0
-        val noise = Random(3)
-        var phase = 0.0
-        var breath = 0.0
-        return samples(length) { t ->
-            val x = t / length
-            val hz = 205 + 75 * sin(PI * x.pow(0.8)) - 25 * x + 4 * sin(2 * PI * 5.2 * t)
-            phase += 2 * PI * hz / RATE
-            val open = ((x - 0.12) / 0.25).coerceIn(0.0, 1.0)
-            var voice = 0.0
-            var k = 1
-            while (k * hz < 4500) {
-                val f = k * hz
-                val vowel = peak(f, 300 + 520 * open, 110.0) +
-                    open * (0.6 * peak(f, 1250.0, 130.0) + 0.25 * peak(f, 2850.0, 200.0))
-                voice += sin(k * phase) / k * (0.05 + vowel)
-                k++
-            }
-            breath += 0.35 * (noise.nextDouble(-1.0, 1.0) - breath)
-            (voice + 0.1 * open * breath) * fade(t, length, 0.12, 0.45)
-        }.normalized(0.75)
+        }
+        return dry.withEcho(0.35, 0.023, 0.037, 0.061, 0.089).fadedEnd(0.1).normalized(0.98)
     }
 
     fun toPcm(wave: DoubleArray) =
         ShortArray(wave.size) { (wave[it].coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort() }
 
-    private const val CRACK = 0.2
+    private const val CRACK = 0.13
 
     private inline fun samples(seconds: Double, wave: (Double) -> Double) =
         DoubleArray((seconds * RATE).toInt()) { wave(it / RATE.toDouble()) }
@@ -93,10 +71,36 @@ object Synth {
     private fun fade(t: Double, length: Double, attack: Double, release: Double) =
         (t / attack).coerceIn(0.0, 1.0) * ((length - t) / release).coerceIn(0.0, 1.0)
 
-    private fun peak(f: Double, center: Double, width: Double) = 1 / (1 + ((f - center) / width).pow(2))
-
     private fun DoubleArray.normalized(level: Double): DoubleArray {
         val top = maxOf { abs(it) }
         return DoubleArray(size) { this[it] / top * level }
+    }
+
+    /** Lets through a band of sound around a frequency that may change while playing. */
+    private class Resonator {
+        private var y1 = 0.0
+        private var y2 = 0.0
+
+        fun next(input: Double, center: Double, width: Double): Double {
+            val r = exp(-PI * width / RATE)
+            val y = (1 - r) * input + 2 * r * cos(2 * PI * center / RATE) * y1 - r * r * y2
+            y2 = y1
+            y1 = y
+            return y
+        }
+    }
+
+    private fun DoubleArray.withEcho(level: Double, vararg delays: Double): DoubleArray {
+        val out = copyOf()
+        delays.forEachIndexed { n, delay ->
+            val shift = (delay * RATE).toInt()
+            for (i in shift until size) out[i] += this[i - shift] * level * 0.65.pow(n)
+        }
+        return out
+    }
+
+    private fun DoubleArray.fadedEnd(seconds: Double): DoubleArray {
+        val tail = (seconds * RATE).toInt()
+        return DoubleArray(size) { this[it] * ((size - 1 - it) / tail.toDouble()).coerceAtMost(1.0) }
     }
 }
