@@ -56,11 +56,13 @@ class WordChoiceTest : AppTestBase() {
         val first = playSome(39)
         val second = playSome(39)
         assertEquals("no word returns while new ones are left", 80, (first + second).toSet().size)
-        // Only the remaining new words, then the oldest return.
-        val left = vm.decks.first { it.id == "animale" }.words(Difficulty.ALL).size - 80
-        val third = playSome(left + 9)
-        val early = third.take(left).withIndex().filter { it.value in first || it.value in second }
-        assertTrue("came back early: $early of $left new", early.isEmpty())
-        assertEquals(first.take(10).toSet(), third.drop(left).toSet())
+        // Pretend all but five words were already shown: those five come first, then the oldest.
+        val all = vm.decks.first { it.id == "animale" }.words(Difficulty.ALL).shuffled()
+        val fresh = all.take(5)
+        val shown = all.drop(5)
+        savedData().edit().putString("history", shown.joinToString("\n")).commit()
+        val third = playSome(9)
+        assertEquals(fresh.toSet(), third.take(5).toSet())
+        assertTrue("$third", shown.take(10).containsAll(third.drop(5)))
     }
 }

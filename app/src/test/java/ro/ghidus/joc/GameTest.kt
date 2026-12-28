@@ -83,11 +83,18 @@ class GameTest {
         assertEquals(listOf("b", "c", "a"), history.words)
     }
 
+    @Test fun romanianPlurals() {
+        assertEquals(Plural.ONE, pluralOf(1))
+        listOf(0, 2, 19, 101, 119).forEach { assertEquals("$it", Plural.FEW, pluralOf(it)) }
+        listOf(20, 21, 100, 120).forEach { assertEquals("$it", Plural.MANY, pluralOf(it)) }
+    }
+
     @Test fun decksAreClean() {
         val decks = DeckRepository.parse(File("src/main/assets/decks.json").readText())
         assertEquals(19, decks.size)
         decks.forEach {
-            assertTrue(it.id, it.easy.size >= 60 && it.hard.size >= 40)
+            assertTrue(it.id, it.easy.size >= 100 && it.hard.size >= 100)
+            assertTrue(it.id, it.words(Difficulty.ALL).size >= 300)
             assertEquals(it.id, it.easy.size + it.hard.size, it.words(Difficulty.ALL).size)
         }
         val words = decks.flatMap { it.words(Difficulty.ALL) }

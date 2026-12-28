@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +41,8 @@ import ro.ghidus.joc.data.Difficulty
 import ro.ghidus.joc.game.GameViewModel
 import ro.ghidus.joc.game.Screen
 import ro.ghidus.joc.game.Tilt
+import ro.ghidus.joc.game.pluralOf
+import ro.ghidus.joc.game.Plural
 
 @Composable
 fun GhidusApp(vm: GameViewModel) = GhidusTheme {
@@ -68,6 +69,16 @@ fun GhidusApp(vm: GameViewModel) = GhidusTheme {
 }
 
 // ---------- Shared pieces ----------
+
+@Composable
+private fun points(n: Int) = stringResource(
+    when (pluralOf(n)) {
+        Plural.ONE -> R.string.points_one
+        Plural.FEW -> R.string.points_few
+        Plural.MANY -> R.string.points_many
+    },
+    n,
+)
 
 @Composable
 private fun Title(text: String, modifier: Modifier = Modifier, size: Int = 32, align: TextAlign = TextAlign.Start) = Text(
@@ -317,7 +328,7 @@ private fun Round(vm: GameViewModel) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Text("${vm.secondsLeft}", color = if (vm.secondsLeft <= 5) Color(0xFFB3261E) else Plum, fontSize = 34.sp, fontWeight = FontWeight.Black)
             Text(
-                vm.answers.count { it.guessed }.let { pluralStringResource(R.plurals.points, it, it) },
+                vm.answers.count { it.guessed }.let { points(it) },
                 color = Plum, fontSize = 24.sp, fontWeight = FontWeight.Bold,
             )
         }
@@ -364,8 +375,8 @@ private fun Result(vm: GameViewModel) {
     val score = vm.answers.count { it.guessed }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
         Title(stringResource(R.string.time_up), Modifier.padding(top = 20.dp))
-        val points = pluralStringResource(R.plurals.points, score, score)
-        Text(if (vm.teamsOn) engine.teamName + ": " + points else points, color = Mustard, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        val total = points(score)
+        Text(if (vm.teamsOn) engine.teamName + ": " + total else total, color = Mustard, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(
             stringResource(if (vm.answers.isEmpty()) R.string.no_words else R.string.fix_hint),
             Modifier.padding(vertical = 10.dp), color = Muted, fontSize = 16.sp,
@@ -417,7 +428,7 @@ private fun Final(vm: GameViewModel) {
                 ) {
                     Text("${s.place}", Modifier.width(36.dp), color = ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
                     Text(s.team, Modifier.weight(1f), color = ink, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(pluralStringResource(R.plurals.points, s.score, s.score), color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(points(s.score), color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

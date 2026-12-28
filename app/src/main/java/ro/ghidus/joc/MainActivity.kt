@@ -1,8 +1,6 @@
 package ro.ghidus.joc
 
-import android.content.Context
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.Point
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -23,7 +21,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import ro.ghidus.joc.game.GameViewModel
 import ro.ghidus.joc.game.Screen
 import ro.ghidus.joc.ui.GhidusApp
-import java.util.Locale
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private val vm: GameViewModel by viewModels()
@@ -31,8 +28,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var sensor: Sensor? = null
     private val gravity = FloatArray(3)
     private var primed = false
-
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(inRomanian(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -92,16 +87,5 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val size = Point().also(display::getRealSize)
         val unrotated = display.rotation == Surface.ROTATION_0 || display.rotation == Surface.ROTATION_180
         return unrotated == (size.x > size.y)
-    }
-
-    companion object {
-        /**
-         * The game is only in Romanian, so use Romanian plural rules whatever the phone's language.
-         * Only the locale is overridden: copying the whole configuration would also freeze the
-         * orientation at its launch value.
-         */
-        fun inRomanian(base: Context): Context = base.createConfigurationContext(
-            Configuration().apply { setLocale(Locale.forLanguageTag("ro")) },
-        )
     }
 }

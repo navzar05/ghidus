@@ -3,7 +3,6 @@ package ro.ghidus.joc
 import android.os.Vibrator
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.view.Surface
 import androidx.compose.ui.test.*
 import androidx.lifecycle.Lifecycle
@@ -104,15 +103,8 @@ class AppTest : AppTestBase() {
         assertNotNull("landscape must start the countdown", vm.countdown)
         advance(2500)
         assertEquals(Screen.ROUND, vm.screen)
+        ui.onNodeWithText("0 puncte").assertExists()
         advance(300); shot("14-round-$rotation")
-    }
-
-    @Test fun romanianContextStillFollowsRotation() {
-        val context = MainActivity.inRomanian(ApplicationProvider.getApplicationContext())
-        assertEquals("ro", context.resources.configuration.locales[0].language)
-        assertEquals(Configuration.ORIENTATION_PORTRAIT, context.resources.configuration.orientation)
-        RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
-        assertEquals(Configuration.ORIENTATION_LANDSCAPE, context.resources.configuration.orientation)
     }
 
     @Test fun startsInLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_90, 9.6f)
@@ -209,7 +201,12 @@ class AppTest : AppTestBase() {
         ui.onNodeWithText("Începe runda").performClick()
         advance(3500)
         val setWord = GameViewModel::class.java.getDeclaredMethod("setWord", String::class.java).apply { isAccessible = true }
-        listOf("A merge în vârful picioarelor", "Cuvinte încrucișate", "Floarea-soarelui").forEachIndexed { i, phrase ->
+        val everything = vm.decks.flatMap { it.easy + it.hard }
+        listOf(
+            "Cuvinte încrucișate",
+            everything.maxBy { it.length },
+            everything.maxBy { phrase -> phrase.split(' ').maxOf { it.length } },
+        ).forEachIndexed { i, phrase ->
             setWord.invoke(vm, phrase)
             advance(100)
             ui.onNodeWithText(phrase).assertIsDisplayed()

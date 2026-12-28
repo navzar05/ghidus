@@ -61,9 +61,7 @@
     <string name="quit_text">Scorul de până acum se pierde.</string>
     <string name="quit">Închide meciul</string>
     <string name="stay">Continuă</string>
-    <plurals name="points">
-        <item quantity="one">%1$d punct</item>
-        <item quantity="few">%1$d puncte</item>
-        <item quantity="other">%1$d de puncte</item>
-    </plurals>
+    <string name="points_one">%1$d punct</string>
+    <string name="points_few">%1$d puncte</string>
+    <string name="points_many">%1$d de puncte</string>
 </resources>
