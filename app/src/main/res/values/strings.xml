@@ -6,7 +6,7 @@
     <string name="settings">Setări</string>
     <string name="back">Înapoi</string>
     <string name="help_1_title">Alege un pachet</string>
-    <string name="help_1">Împărțiți-vă în echipe și stabiliți câte runde jucați.</string>
+    <string name="help_1">Jucați pe echipe, cu câte runde vreți, sau fără echipe, rundă cu rundă.</string>
     <string name="help_2_title">Telefonul pe frunte</string>
     <string name="help_2">Ține-l culcat, cu ecranul spre prieteni. Ei văd cuvântul și îți dau indicii, fără să-l rostească.</string>
     <string name="help_3_title">Ai ghicit? Apleacă în jos</string>
@@ -27,6 +27,10 @@
     <string name="easy">Ușor</string>
     <string name="hard">Greu</string>
     <string name="all_levels">Amestecat</string>
+    <string name="mode">Mod de joc</string>
+    <string name="with_teams">Cu echipe</string>
+    <string name="without_teams">Fără echipe</string>
+    <string name="another_round">Încă o rundă</string>
     <string name="teams">Echipe</string>
     <string name="team_default">Echipa %1$d</string>
     <string name="rounds">Runde pentru fiecare echipă</string>

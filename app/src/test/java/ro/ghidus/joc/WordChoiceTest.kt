@@ -22,6 +22,8 @@ class WordChoiceTest : AppTestBase() {
         ui.onNodeWithText("Începe jocul").performClick()
         ui.onNodeWithText("Începe runda").performClick()
         advance(3500)
+        // Only the switched-off ones are saved, so categories added later start switched on.
+        assertEquals(vm.decks.map { it.id }.toSet() - setOf("natura", "locuri"), savedData().getStringSet("mixOff", null))
         val seen = mutableSetOf<String>()
         while (seen.size < 60 && vm.screen == Screen.ROUND) {
             seen += vm.word

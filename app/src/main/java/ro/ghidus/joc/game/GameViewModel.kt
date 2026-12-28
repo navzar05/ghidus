@@ -53,6 +53,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     // Match setup. Names stay blank until edited, so the default can be localised.
     var teamNames by mutableStateOf(List(MAX_TEAMS) { prefs.getString("team$it", "").orEmpty() })
         private set
+    /** Off means single rounds with no teams, turns or ranking. */
+    var teamsOn by mutableStateOf(prefs.getBoolean("teamsOn", true))
+        private set
     var teamCount by mutableIntStateOf(prefs.getInt("teams", 2).coerceIn(2, MAX_TEAMS))
         private set
     var rounds by mutableIntStateOf(prefs.getInt("rounds", 2).coerceIn(1, 5))
@@ -93,6 +96,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun updateTeamName(i: Int, name: String) {
         teamNames = teamNames.toMutableList().also { it[i] = name.take(18) }
     }
+    fun updateTeamsOn(on: Boolean) { teamsOn = on }
     fun updateTeamCount(n: Int) { teamCount = n.coerceIn(2, MAX_TEAMS) }
     fun updateRounds(n: Int) { rounds = n.coerceIn(1, 5) }
     fun updateSeconds(n: Int) { seconds = n }
@@ -106,23 +110,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (next.isNotEmpty()) mixIds = next
     }
 
+    /** Remembers what was switched off, so categories added by an update start switched on. */
     private fun savedMix(): Set<String> {
         val all = decks.map { it.id }.toSet()
-        return prefs.getStringSet("mix", null).orEmpty().intersect(all).ifEmpty { all }
+        return (all - prefs.getStringSet("mixOff", null).orEmpty()).ifEmpty { all }
     }
 
     fun chooseDeck(d: Deck?) { deck = d; screen = Screen.SETUP }
 
     fun startMatch(defaultName: (Int) -> String) {
         prefs.edit {
+            putBoolean("teamsOn", teamsOn)
             putInt("teams", teamCount); putInt("rounds", rounds); putInt("seconds", seconds)
-            putString("difficulty", difficulty.name); putStringSet("mix", mixIds)
+            putString("difficulty", difficulty.name); putStringSet("mixOff", decks.map { it.id }.toSet() - mixIds)
             teamNames.forEachIndexed { i, n -> putString("team$i", n) }
         }
-        val names = List(teamCount) { teamNames[it].trim().ifEmpty { defaultName(it + 1) } }
+        val names = if (teamsOn) List(teamCount) { teamNames[it].trim().ifEmpty { defaultName(it + 1) } } else listOf("")
+        val turns = if (teamsOn) rounds else 1
         val chosen = deck?.let(::listOf) ?: decks.filter { it.id in mixIds }
         matchWords = chosen.flatMap { it.words(difficulty) }
-        engine = GameEngine(matchWords, MatchConfig(names, rounds, seconds), recent = history.words)
+        engine = GameEngine(matchWords, MatchConfig(names, turns, seconds), recent = history.words)
         prepareTurn()
     }
 
@@ -247,7 +254,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun back() {
         when (screen) {
             Screen.HOME -> Unit
-            Screen.READY, Screen.ROUND, Screen.RESULT -> { pause(); confirmQuit = true }
+            Screen.RESULT -> if (teamsOn) confirmQuit = true else goHome()
+            Screen.READY, Screen.ROUND -> { pause(); confirmQuit = true }
             else -> goHome()
         }
     }

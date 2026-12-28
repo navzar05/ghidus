@@ -85,7 +85,7 @@ class GameTest {
 
     @Test fun decksAreClean() {
         val decks = DeckRepository.parse(File("src/main/assets/decks.json").readText())
-        assertEquals(16, decks.size)
+        assertEquals(19, decks.size)
         decks.forEach {
             assertTrue(it.id, it.easy.size >= 60 && it.hard.size >= 40)
             assertEquals(it.id, it.easy.size + it.hard.size, it.words(Difficulty.ALL).size)

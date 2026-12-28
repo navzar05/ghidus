@@ -25,7 +25,7 @@ class AppTest : AppTestBase() {
     @Test fun fullMatchByTilting() {
         launch()
         shot("1-home")
-        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sărbători și petreceri"))
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Oameni celebri"))
         advance(300); shot("1-home-end")
         openDeck("Animale")
         advance(300); shot("2-setup")
@@ -118,6 +118,32 @@ class AppTest : AppTestBase() {
     @Test fun startsInLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_90, 9.6f)
 
     @Test fun startsInReverseLandscape() = checkStartsOnlyInLandscape(Surface.ROTATION_270, -9.6f)
+
+    @Test fun playsWithoutTeams() {
+        launch()
+        openDeck("Animale")
+        ui.onNodeWithText("Fără echipe").performScrollTo().performClick()
+        ui.onNodeWithText("Echipe").assertDoesNotExist()
+        advance(300); shot("15-no-teams-setup")
+        ui.onNodeWithText("Începe jocul").performClick()
+        repeat(2) {
+            ui.onNodeWithText("Animale").assertExists()
+            ui.onNodeWithText("Echipa", substring = true).assertDoesNotExist()
+            hold(0f); advance(3500); hold(0f)
+            assertEquals(Screen.ROUND, vm.screen)
+            hold(-8f); advance(700); hold(0f); hold(0f)
+            advance(61_000)
+            assertEquals(Screen.RESULT, vm.screen)
+            assertEquals("each round starts from zero", 1, vm.answers.size)
+            ui.onNodeWithText("1 punct").assertExists()
+            advance(300); shot("16-no-teams-result")
+            if (it == 0) ui.onNodeWithText("Încă o rundă").performClick()
+            ui.waitForIdle()
+        }
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        ui.waitForIdle()
+        assertEquals(Screen.HOME, vm.screen)
+    }
 
     @Test fun countdownVibratesShortThenLong() {
         val vibrator = shadowOf(

@@ -209,19 +209,27 @@ private fun Setup(vm: GameViewModel) {
                 },
             )
         }
-        Stepper(stringResource(R.string.teams), vm.teamCount, 2..GameViewModel.MAX_TEAMS, vm::updateTeamCount)
-        repeat(vm.teamCount) { i ->
-            OutlinedTextField(
-                vm.teamNames[i], { vm.updateTeamName(i, it) }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(stringResource(R.string.team_default, i + 1), color = Muted) },
-                shape = RoundedCornerShape(14.dp),
-            )
+        Choice(stringResource(R.string.mode), listOf(true, false), vm.teamsOn, vm::updateTeamsOn) {
+            stringResource(if (it) R.string.with_teams else R.string.without_teams)
         }
-        Stepper(stringResource(R.string.rounds), vm.rounds, 1..5, vm::updateRounds)
+        if (vm.teamsOn) TeamSetup(vm)
         Choice(stringResource(R.string.duration), listOf(60, 90, 120), vm.seconds, vm::updateSeconds) {
             stringResource(R.string.seconds_short, it)
         }
     }
+}
+
+@Composable
+private fun TeamSetup(vm: GameViewModel) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Stepper(stringResource(R.string.teams), vm.teamCount, 2..GameViewModel.MAX_TEAMS, vm::updateTeamCount)
+    repeat(vm.teamCount) { i ->
+        OutlinedTextField(
+            vm.teamNames[i], { vm.updateTeamName(i, it) }, Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text(stringResource(R.string.team_default, i + 1), color = Muted) },
+            shape = RoundedCornerShape(14.dp),
+        )
+    }
+    Stepper(stringResource(R.string.rounds), vm.rounds, 1..5, vm::updateRounds)
 }
 
 @Composable
@@ -277,7 +285,11 @@ private fun Ready(vm: GameViewModel) {
     val engine = vm.engine ?: return
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            engine.teamName + "  ·  " + stringResource(R.string.round_of, engine.round, engine.config.roundsPerTeam),
+            if (vm.teamsOn) {
+                engine.teamName + "  ·  " + stringResource(R.string.round_of, engine.round, engine.config.roundsPerTeam)
+            } else {
+                vm.deck?.name ?: stringResource(R.string.mix)
+            },
             color = Mustard, fontSize = 20.sp, fontWeight = FontWeight.Bold,
         )
         Column(Modifier.weight(1f), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -352,7 +364,8 @@ private fun Result(vm: GameViewModel) {
     val score = vm.answers.count { it.guessed }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
         Title(stringResource(R.string.time_up), Modifier.padding(top = 20.dp))
-        Text(engine.teamName + ": " + pluralStringResource(R.plurals.points, score, score), color = Mustard, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        val points = pluralStringResource(R.plurals.points, score, score)
+        Text(if (vm.teamsOn) engine.teamName + ": " + points else points, color = Mustard, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(
             stringResource(if (vm.answers.isEmpty()) R.string.no_words else R.string.fix_hint),
             Modifier.padding(vertical = 10.dp), color = Muted, fontSize = 16.sp,
@@ -375,7 +388,7 @@ private fun Result(vm: GameViewModel) {
                 }
             }
         }
-        BigButton(
+        if (!vm.teamsOn) AgainOrHome(vm, stringResource(R.string.another_round)) else BigButton(
             if (engine.isLastTurn) stringResource(R.string.see_final) else stringResource(R.string.next_team, engine.nextTeamName),
             Modifier.fillMaxWidth().padding(vertical = 12.dp), onClick = vm::finishTurn,
         )
@@ -408,9 +421,12 @@ private fun Final(vm: GameViewModel) {
                 }
             }
         }
-        Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-            BigButton(stringResource(R.string.again), Modifier.fillMaxWidth(), onClick = vm::playAgain)
-            TextButton(vm::goHome, Modifier.fillMaxWidth()) { Text(stringResource(R.string.home), color = Mustard, fontSize = 18.sp) }
-        }
+        AgainOrHome(vm, stringResource(R.string.again))
     }
+}
+
+@Composable
+private fun AgainOrHome(vm: GameViewModel, again: String) = Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+    BigButton(again, Modifier.fillMaxWidth(), onClick = vm::playAgain)
+    TextButton(vm::goHome, Modifier.fillMaxWidth()) { Text(stringResource(R.string.home), color = Mustard, fontSize = 18.sp) }
 }
