@@ -6,13 +6,24 @@ import org.json.JSONObject
 
 enum class Difficulty { EASY, HARD, ALL }
 
-data class Deck(val id: String, val name: String, val easy: List<String>, val hard: List<String>, val adult: Boolean = false) {
-    fun words(difficulty: Difficulty) = when (difficulty) {
-        Difficulty.EASY -> easy
-        Difficulty.HARD -> hard
-        Difficulty.ALL -> easy + hard
+data class Deck(val id: String, val name: String, val easy: List<String>, val hard: List<String>, val adult: Boolean = false,
+    /** Written by the players, so it has no difficulty levels. */
+    val custom: Boolean = false,
+) {
+    fun words(difficulty: Difficulty) = when {
+        custom || difficulty == Difficulty.EASY -> easy
+        difficulty == Difficulty.HARD -> hard
+        else -> easy + hard
     }
 }
+
+/** Splits typed text into words: one per line or separated by commas. */
+fun parseTyped(text: String): List<String> = text.split('\n', ',', ';')
+    .map { it.trim().replace(Regex("\\s+"), " ").take(40).trim() }
+    .filter { it.isNotEmpty() }
+
+/** Drops words that differ only in capital letters, keeping the first. */
+fun List<String>.withoutRepeats() = distinctBy { it.lowercase() }
 
 object DeckRepository {
     fun load(context: Context): List<Deck> =

@@ -108,4 +108,59 @@ class WordChoiceTest : AppTestBase() {
         }
         assertEquals(mapOf(true to setOf(HotPink.toArgb()), false to setOf(Cream.toArgb())), colors.toMap())
     }
+
+    @Test fun playersCanWriteAndPlayTheirOwnWords() {
+        launch(withSensor = false)
+        ui.onNodeWithText("Cuvintele noastre").performClick()
+        ui.onNodeWithText("Adaugă cel puțin 5 cuvinte").assertIsNotEnabled()
+        ui.onNode(hasSetTextAction()).performTextInput("Ana, Bogdan\nCabana de la munte, ana, Dan, Elena, Greșit")
+        ui.onNodeWithText("Adaugă").performClick()
+        ui.onNodeWithContentDescription("Șterge: Greșit").performScrollTo().performClick()
+        val ours = setOf("Ana", "Bogdan", "Cabana de la munte", "Dan", "Elena")
+        assertEquals(ours, vm.customWords.toSet())
+        advance(300); shot("20-own-words")
+        ui.onNodeWithText("Joacă cu ele").performClick()
+        ui.onNodeWithText("Dificultate").assertDoesNotExist()
+        ui.onNodeWithText("Începe jocul").performClick()
+        ui.onNodeWithText("Începe runda").performClick()
+        advance(3500)
+        val seen = List(5) { vm.word.also { ui.onNodeWithText("Corect").performClick(); advance(650) } }
+        assertEquals(ours, seen.toSet())
+        scenario.close()
+        launch(withSensor = false)
+        assertEquals("kept after closing", ours, vm.customWords.toSet())
+        assertTrue(vm.mixDecks.last().custom && vm.mixDecks.last().id in vm.mixIds)
+    }
+
+    @Test fun hiddenWordsNeverComeBackUntilReset() {
+        launch(withSensor = false)
+        vm.addCustomWords("Unu,Doi,Trei,Patru,Cinci")
+        vm.updateTeamsOn(false)
+        vm.chooseDeck(vm.customDeck)
+        ui.waitForIdle()
+        fun round(): List<String> {
+            ui.onNodeWithText("Începe runda").performClick()
+            advance(3500)
+            val seen = List(12) { vm.word.also { ui.onNodeWithText("Corect").performClick(); advance(650) } }
+            advance(60_000)
+            assertEquals(Screen.RESULT, vm.screen)
+            return seen
+        }
+        ui.onNodeWithText("Începe jocul").performClick()
+        val bad = round().first()
+        ui.onAllNodesWithText(bad)[0].performTouchInput { longClick() }
+        ui.waitForIdle()
+        assertEquals(setOf(bad), vm.hiddenWords)
+        assertTrue("holding must not change the answer", vm.answers.first().guessed)
+        advance(300); shot("21-hidden")
+        ui.onNodeWithText("Încă o rundă").performClick()
+        val seen = round()
+        assertFalse(bad in seen)
+        assertEquals(4, seen.toSet().size)
+        vm.goHome()
+        ui.waitForIdle()
+        ui.onNodeWithText("Setări").performClick()
+        ui.onNodeWithText("Arată-le din nou").performScrollTo().performClick()
+        assertTrue(vm.hiddenWords.isEmpty())
+    }
 }

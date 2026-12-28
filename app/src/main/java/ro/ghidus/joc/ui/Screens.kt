@@ -40,6 +40,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import ro.ghidus.joc.game.Answer
+import ro.ghidus.joc.game.Sensitivity
 import ro.ghidus.joc.R
 import ro.ghidus.joc.data.Difficulty
 import ro.ghidus.joc.game.GameViewModel
@@ -56,6 +64,7 @@ fun GhidusApp(vm: GameViewModel) = GhidusTheme {
             Screen.HOME -> Home(vm)
             Screen.HELP -> Help(vm)
             Screen.SETTINGS -> Settings(vm)
+            Screen.CUSTOM -> CustomWords(vm)
             Screen.SETUP -> Setup(vm)
             Screen.READY -> Ready(vm)
             Screen.ROUND -> Round(vm)
@@ -91,9 +100,9 @@ private fun Title(text: String, modifier: Modifier = Modifier, size: Int = 32, a
 )
 
 @Composable
-private fun BigButton(text: String, modifier: Modifier = Modifier, color: Color = Coral, onClick: () -> Unit) = Button(
-    onClick, modifier.heightIn(min = 60.dp), shape = RoundedCornerShape(14.dp),
-    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Plum),
+private fun BigButton(text: String, modifier: Modifier = Modifier, color: Color = Coral, enabled: Boolean = true, onClick: () -> Unit) = Button(
+    onClick, modifier.heightIn(min = 60.dp), enabled, shape = RoundedCornerShape(14.dp),
+    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Plum, disabledContainerColor = PlumLight, disabledContentColor = Muted),
 ) { Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
 
 /** Portrait page: scrolling content with an optional pinned action. */
@@ -142,17 +151,14 @@ private fun Home(vm: GameViewModel) {
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PlumLight)
-                    .clickable(role = Role.Button) { vm.chooseDeck(null) }.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DeckEmblem("mix", Mustard, Modifier.size(76.dp))
-                Column {
-                    Text(stringResource(R.string.mix), color = Cream, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    Text(stringResource(R.string.mix_hint), color = Muted, fontSize = 16.sp)
-                }
-            }
+            Banner("mix", Mustard, stringResource(R.string.mix), stringResource(R.string.mix_hint)) { vm.chooseDeck(null) }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            val count = vm.customWords.size
+            Banner(
+                "proprii", Coral, stringResource(R.string.custom),
+                if (count == 0) stringResource(R.string.custom_hint) else stringResource(R.string.custom_count, count),
+            ) { vm.open(Screen.CUSTOM) }
         }
         itemsIndexed(vm.decks, key = { _, d -> d.id }) { i, deck ->
             Column(
@@ -163,6 +169,53 @@ private fun Home(vm: GameViewModel) {
             ) {
                 DeckEmblem(deck.id, Plum, Modifier.size(80.dp))
                 FittedText(deck.name, Modifier.weight(1f).fillMaxWidth(), Alignment.BottomStart, TextAlign.Start, largest = with(LocalDensity.current) { 20.sp.toDp() }, smallest = 11.dp, step = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Banner(emblem: String, color: Color, title: String, hint: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PlumLight)
+        .clickable(role = Role.Button, onClick = onClick).padding(16.dp),
+    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    DeckEmblem(emblem, color, Modifier.size(76.dp))
+    Column {
+        Text(title, color = Cream, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text(hint, color = Muted, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun CustomWords(vm: GameViewModel) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    val missing = GameViewModel.MIN_CUSTOM - vm.customWords.size
+    Page(stringResource(R.string.custom), vm::back, action = {
+        BigButton(
+            if (missing > 0) stringResource(R.string.custom_missing, GameViewModel.MIN_CUSTOM) else stringResource(R.string.custom_play),
+            Modifier.fillMaxWidth(), enabled = missing <= 0,
+        ) { vm.chooseDeck(vm.customDeck) }
+    }) {
+        Text(stringResource(R.string.custom_help), color = Muted, fontSize = 16.sp, lineHeight = 23.sp)
+        OutlinedTextField(
+            typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+            label = { Text(stringResource(R.string.custom_label)) }, shape = RoundedCornerShape(14.dp),
+        )
+        BigButton(stringResource(R.string.custom_add), Modifier.fillMaxWidth(), Mustard, enabled = typed.isNotBlank()) {
+            vm.addCustomWords(typed)
+            typed = ""
+        }
+        vm.customWords.asReversed().forEach { word ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PlumLight).padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(word, Modifier.weight(1f).padding(vertical = 12.dp), color = Cream, fontSize = 18.sp)
+                val delete = stringResource(R.string.custom_delete_word, word)
+                TextButton({ vm.removeCustomWord(word) }, Modifier.semantics { contentDescription = delete }) {
+                    Text(stringResource(R.string.custom_delete), color = Coral)
+                }
             }
         }
     }
@@ -194,6 +247,20 @@ private fun Settings(vm: GameViewModel) = Page(stringResource(R.string.settings)
         stringResource(if (vm.hasSensor) R.string.buttons_hint else R.string.no_sensor),
         vm.showButtons, vm.hasSensor, vm::updateButtons,
     )
+    if (!vm.showButtons) Choice(stringResource(R.string.sensitivity), Sensitivity.entries, vm.sensitivity, vm::updateSensitivity) {
+        stringResource(
+            when (it) {
+                Sensitivity.LOW -> R.string.sensitivity_low
+                Sensitivity.MEDIUM -> R.string.sensitivity_medium
+                Sensitivity.HIGH -> R.string.sensitivity_high
+            },
+        )
+    }
+    if (!vm.showButtons) Text(stringResource(R.string.sensitivity_hint), color = Muted, fontSize = 15.sp)
+    if (vm.hiddenWords.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.hidden_count, vm.hiddenWords.size), Modifier.weight(1f), color = Cream, fontSize = 19.sp)
+        TextButton(vm::showAllHidden) { Text(stringResource(R.string.hidden_reset), color = Mustard, fontSize = 16.sp) }
+    }
     var askAge by remember { mutableStateOf(false) }
     SwitchRow(stringResource(R.string.adult), stringResource(R.string.adult_hint), vm.adultOn, true) {
         if (it) askAge = true else vm.updateAdult(false)
@@ -231,7 +298,7 @@ private fun Setup(vm: GameViewModel) {
         }
     }) {
         if (vm.deck == null) MixPicker(vm)
-        Choice(stringResource(R.string.difficulty), Difficulty.entries, vm.difficulty, vm::updateDifficulty) {
+        if (vm.deck?.custom != true) Choice(stringResource(R.string.difficulty), Difficulty.entries, vm.difficulty, vm::updateDifficulty) {
             stringResource(
                 when (it) {
                     Difficulty.EASY -> R.string.easy
@@ -286,7 +353,7 @@ private fun <T> Choice(label: String, options: List<T>, value: T, set: (T) -> Un
 private fun MixPicker(vm: GameViewModel) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Text(stringResource(R.string.mix_pick), color = Cream, fontSize = 18.sp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        vm.decks.forEach { d ->
+        vm.mixDecks.forEach { d ->
             val on = d.id in vm.mixIds
             Text(
                 d.name,
@@ -409,22 +476,7 @@ private fun Result(vm: GameViewModel) {
             Modifier.padding(vertical = 10.dp), color = Muted, fontSize = 16.sp,
         )
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(vm.answers) { i, a ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PlumLight)
-                        .toggleable(a.guessed, role = Role.Checkbox) { vm.toggleAnswer(i) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        a.word, Modifier.weight(1f), color = if (a.guessed) Cream else Muted, fontSize = 19.sp,
-                        textDecoration = if (a.guessed) null else TextDecoration.LineThrough,
-                    )
-                    Text(
-                        stringResource(if (a.guessed) R.string.correct_button else R.string.pass),
-                        color = if (a.guessed) Mint else Mustard, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            itemsIndexed(vm.answers) { i, a -> AnswerRow(vm, i, a) }
         }
         if (!vm.teamsOn) AgainOrHome(vm, stringResource(R.string.another_round)) else BigButton(
             if (engine.isLastTurn) stringResource(R.string.see_final) else stringResource(R.string.next_team, engine.nextTeamName),
@@ -460,6 +512,39 @@ private fun Final(vm: GameViewModel) {
             }
         }
         AgainOrHome(vm, stringResource(R.string.again))
+    }
+}
+
+/** Tap to correct the result, press and hold to never see the word again. */
+@Composable
+private fun AnswerRow(vm: GameViewModel, index: Int, answer: Answer) {
+    val hidden = answer.word in vm.hiddenWords
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PlumLight)
+            .combinedClickable(
+                role = Role.Checkbox,
+                onLongClickLabel = stringResource(if (hidden) R.string.unhide else R.string.hide),
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    vm.toggleHidden(answer.word)
+                },
+            ) { vm.toggleAnswer(index) }
+            .semantics { toggleableState = ToggleableState(answer.guessed) }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                answer.word, color = if (answer.guessed) Cream else Muted, fontSize = 19.sp,
+                textDecoration = if (answer.guessed) null else TextDecoration.LineThrough,
+            )
+            if (hidden) Text(stringResource(R.string.hidden_note), color = Coral, fontSize = 14.sp)
+        }
+        Text(
+            stringResource(if (answer.guessed) R.string.correct_button else R.string.pass),
+            color = if (answer.guessed) Mint else Mustard, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        )
     }
 }
 

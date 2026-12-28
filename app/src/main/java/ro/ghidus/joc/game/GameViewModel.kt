@@ -13,12 +13,15 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ro.ghidus.joc.R
 import ro.ghidus.joc.audio.Sounds
 import ro.ghidus.joc.data.Deck
 import ro.ghidus.joc.data.DeckRepository
 import ro.ghidus.joc.data.Difficulty
+import ro.ghidus.joc.data.parseTyped
+import ro.ghidus.joc.data.withoutRepeats
 
-enum class Screen { HOME, HELP, SETTINGS, SETUP, READY, ROUND, RESULT, FINAL }
+enum class Screen { HOME, HELP, SETTINGS, CUSTOM, SETUP, READY, ROUND, RESULT, FINAL }
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("ghidus", Context.MODE_PRIVATE)
@@ -27,11 +30,22 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private val allDecks = DeckRepository.load(app)
 
+    /** The players' own words, kept only on this phone. */
+    var customWords by mutableStateOf(savedList("custom"))
+        private set
+    val customDeck get() = Deck(CUSTOM_ID, getApplication<Application>().getString(R.string.custom), customWords, emptyList(), custom = true)
+
+    /** Words the players never want to see again. */
+    var hiddenWords by mutableStateOf(savedList("hidden").toSet())
+        private set
+
     /** Adult words stay hidden until someone confirms their age in the settings. */
     var adultOn by mutableStateOf(prefs.getBoolean("adult", false))
         private set
     private val adultWords = allDecks.filter { it.adult }.flatMap { it.easy + it.hard }.toSet()
     val isAdultWord get() = word in adultWords
+    /** Everything that can go in a mix. */
+    val mixDecks get() = if (customWords.isEmpty()) decks else decks + customDeck
     val decks get() = allDecks.filter { adultOn || !it.adult }
     var screen by mutableStateOf(Screen.HOME)
         private set
@@ -53,6 +67,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var vibrationOn by mutableStateOf(prefs.getBoolean("vibration", true))
         private set
     var buttonsOn by mutableStateOf(prefs.getBoolean("buttons", false))
+        private set
+    var sensitivity by mutableStateOf(
+        Sensitivity.entries.firstOrNull { it.name == prefs.getString("sensitivity", null) } ?: Sensitivity.MEDIUM,
+    )
         private set
     var hasSensor by mutableStateOf(true)
     val showButtons get() = buttonsOn || !hasSensor
@@ -95,10 +113,43 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         applySoundSettings()
+        tilt.sensitivity = sensitivity
     }
 
     fun updateSound(on: Boolean) { soundOn = on; saveSettings() }
     fun updateVibration(on: Boolean) { vibrationOn = on; saveSettings() }
+    fun updateSensitivity(s: Sensitivity) {
+        sensitivity = s
+        tilt.sensitivity = s
+        prefs.edit { putString("sensitivity", s.name) }
+    }
+
+    /** Adds every typed word that is not there yet and returns how many were new. */
+    fun addCustomWords(text: String): Int {
+        val before = customWords.size
+        customWords = (customWords + parseTyped(text)).withoutRepeats().take(MAX_CUSTOM)
+        saveList("custom", customWords)
+        if (before == 0 && customWords.isNotEmpty()) mixIds = mixIds + CUSTOM_ID
+        return customWords.size - before
+    }
+    fun removeCustomWord(word: String) {
+        customWords = customWords - word
+        saveList("custom", customWords)
+        if (customWords.isEmpty()) mixIds = (mixIds - CUSTOM_ID).ifEmpty { savedMix() }
+    }
+
+    fun toggleHidden(word: String) {
+        hiddenWords = if (word in hiddenWords) hiddenWords - word else hiddenWords + word
+        saveList("hidden", hiddenWords)
+    }
+    fun showAllHidden() {
+        hiddenWords = emptySet()
+        saveList("hidden", hiddenWords)
+    }
+
+    private fun savedList(key: String) = prefs.getString(key, null).orEmpty().split('\n').filter { it.isNotEmpty() }
+    private fun saveList(key: String, words: Collection<String>) = prefs.edit { putString(key, words.joinToString("\n")) }
+
     fun updateAdult(on: Boolean) {
         adultOn = on
         prefs.edit { putBoolean("adult", on); if (!on) putBoolean("mixAdult", false) }
@@ -124,7 +175,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Remembers what was switched off, so categories added by an update start switched on. */
     private fun savedMix(): Set<String> {
-        val all = allDecks.filter { !it.adult }.map { it.id }.toSet()
+        val all = mixDecks.filter { !it.adult }.map { it.id }.toSet()
         // Adult words join the mix only when picked by hand.
         val adult = if (adultOn && prefs.getBoolean("mixAdult", false)) allDecks.filter { it.adult }.map { it.id } else emptyList()
         return (all - prefs.getStringSet("mixOff", null).orEmpty() + adult).ifEmpty { all }
@@ -136,21 +187,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit {
             putBoolean("teamsOn", teamsOn)
             putInt("teams", teamCount); putInt("rounds", rounds); putInt("seconds", seconds)
-            putString("difficulty", difficulty.name); putStringSet("mixOff", allDecks.filter { !it.adult }.map { it.id }.toSet() - mixIds)
+            putString("difficulty", difficulty.name); putStringSet("mixOff", mixDecks.filter { !it.adult }.map { it.id }.toSet() - mixIds)
             putBoolean("mixAdult", allDecks.any { it.adult && it.id in mixIds })
             teamNames.forEachIndexed { i, n -> putString("team$i", n) }
         }
         val names = if (teamsOn) List(teamCount) { teamNames[it].trim().ifEmpty { defaultName(it + 1) } } else listOf("")
         val turns = if (teamsOn) rounds else 1
-        val chosen = deck?.let(::listOf) ?: decks.filter { it.id in mixIds }
+        val chosen = deck?.let(::listOf) ?: mixDecks.filter { it.id in mixIds }
         matchWords = chosen.flatMap { it.words(difficulty) }
-        engine = GameEngine(matchWords, MatchConfig(names, turns, seconds), recent = history.words)
+        engine = GameEngine(playable(), MatchConfig(names, turns, seconds), recent = history.words)
         prepareTurn()
     }
 
+    /** Leaves out hidden words, unless that would leave nothing to play with. */
+    private fun playable() = matchWords.filter { it !in hiddenWords }.ifEmpty { matchWords }
+
     fun playAgain() {
         val old = engine ?: return
-        engine = GameEngine(matchWords, old.config, recent = history.words)
+        engine = GameEngine(playable(), old.config, recent = history.words)
         prepareTurn()
     }
 
@@ -301,6 +355,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val MAX_TEAMS = 6
+        const val MIN_CUSTOM = 5
+        const val MAX_CUSTOM = 300
+        private const val CUSTOM_ID = "proprii"
         private const val FEEDBACK_MS = 600L
     }
 }

@@ -4,6 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import ro.ghidus.joc.data.DeckRepository
 import ro.ghidus.joc.data.Difficulty
+import ro.ghidus.joc.data.parseTyped
+import ro.ghidus.joc.data.withoutRepeats
 import ro.ghidus.joc.game.*
 import java.io.File
 import kotlin.random.Random
@@ -28,6 +30,19 @@ class GameTest {
     @Test fun ignoresTiltUntilFirstUpright() = assertTrue(TiltDetector().feed(9f, 8f, -8f).isEmpty())
 
     @Test fun smallWobbleDoesNothing() = assertTrue(TiltDetector().feed(0f, 4f, -5f, 5.9f, -5.9f).isEmpty())
+
+    @Test fun sensitivityChangesHowFarToLean() {
+        fun answers(s: Sensitivity, z: Float) = TiltDetector(s).feed(0f, z).size
+        assertEquals(listOf(0, 0, 1), Sensitivity.entries.map { answers(it, -5f) })
+        assertEquals(listOf(0, 1, 1), Sensitivity.entries.map { answers(it, 7f) })
+        assertEquals(listOf(1, 1, 1), Sensitivity.entries.map { answers(it, -8f) })
+    }
+
+    @Test fun typedWordsAreCleaned() {
+        assertEquals(listOf("Ana", "Nea Ion", "ana"), parseTyped(" Ana ,, Nea   Ion\n\nana;"))
+        assertEquals(listOf("Ana", "Nea Ion"), parseTyped("Ana,Nea Ion,ANA").withoutRepeats())
+        assertEquals(40, parseTyped("x".repeat(90)).single().length)
+    }
 
     @Test fun foreheadPose() {
         assertTrue(TiltDetector.isOnForehead(9.6f, 1f))

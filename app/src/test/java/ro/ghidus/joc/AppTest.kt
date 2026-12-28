@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDisplay
 import ro.ghidus.joc.game.GameViewModel
 import ro.ghidus.joc.game.Screen
+import ro.ghidus.joc.game.Sensitivity
 
 /** Plays whole rounds by tilting, and checks rotation, pausing and leaving. */
 @RunWith(RobolectricTestRunner::class)
@@ -153,6 +154,20 @@ class AppTest : AppTestBase() {
         }
         assertEquals(Screen.ROUND, vm.screen)
         assertEquals("3, 2, 1, start", listOf(70L, 70L, 70L, 400L), lengths)
+    }
+
+    @Test fun chosenSensitivityIsUsedAndRemembered() {
+        launch()
+        ui.onNodeWithText("Setări").performClick()
+        ui.onNodeWithText("Mare").performScrollTo().performClick()
+        advance(300); shot("22-settings")
+        ui.onNodeWithText("Înapoi").performClick()
+        ui.waitForIdle(); startMatch()
+        hold(0f); advance(3500); hold(0f); hold(-5f)
+        assertEquals("a small lean is enough", 1, vm.answers.size)
+        scenario.close()
+        launch()
+        assertEquals(Sensitivity.HIGH, vm.sensitivity)
     }
 
     @Test fun leavingTheAppStopsTheClock() {
