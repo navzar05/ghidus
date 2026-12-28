@@ -12,14 +12,16 @@ android {
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("versionName").orNull ?: "1.0"
     }
-    // CI supplies a fixed key; local builds keep the standard debug key.
-    System.getenv("KEYSTORE_FILE")?.let { path ->
-        signingConfigs.getByName("debug") {
-            storeFile = file(path)
+    // Release builds are signed only when a key is supplied through the environment.
+    val keystore = System.getenv("KEYSTORE_FILE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
             storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = System.getenv("KEY_ALIAS")
             keyPassword = System.getenv("KEY_PASSWORD")
         }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

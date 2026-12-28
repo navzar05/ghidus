@@ -1,6 +1,7 @@
 name: Build APK
 
 # Push a tag such as v1.2.0 to publish ghidus-1.2.0.apk as a GitHub release.
+# With the signing secrets set, the release also gets the .aab file for Google Play.
 on:
   push:
     tags: ["v*"]
@@ -53,13 +54,23 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew testDebugUnitTest lintDebug assembleDebug --no-configuration-cache \
-            -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
-          cp app/build/outputs/apk/debug/app-debug.apk "ghidus-$VERSION_NAME.apk"
+          build() {
+            ./gradlew testDebugUnitTest lintDebug "$@" --no-configuration-cache \
+              -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+          }
+          mkdir dist
+          if [[ -n "$KEYSTORE_FILE" ]]; then
+            build assembleRelease bundleRelease
+            cp app/build/outputs/apk/release/app-release.apk "dist/ghidus-$VERSION_NAME.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "dist/ghidus-$VERSION_NAME.aab"
+          else
+            build assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/ghidus-$VERSION_NAME.apk"
+          fi
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "ghidus-$VERSION_NAME.apk" \
+          gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag --title "Ghiduș $VERSION_NAME" --generate-notes
