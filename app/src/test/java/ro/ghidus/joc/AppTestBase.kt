@@ -66,6 +66,18 @@ abstract class AppTestBase {
         ui.waitForIdle()
     }
 
+    /** Colour near the left edge, halfway down: the screen's background. */
+    protected fun backgroundColor(): Int {
+        var color = 0
+        scenario.onActivity {
+            val v = it.window.decorView
+            val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bitmap))
+            color = bitmap.getPixel(4, v.height / 2)
+        }
+        return color
+    }
+
     protected fun shot(name: String) = scenario.onActivity {
         val v = it.window.decorView
         val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)

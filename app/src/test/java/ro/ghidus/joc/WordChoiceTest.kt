@@ -1,5 +1,8 @@
 package ro.ghidus.joc
 
+import androidx.compose.ui.graphics.toArgb
+import ro.ghidus.joc.ui.Cream
+import ro.ghidus.joc.ui.HotPink
 import androidx.compose.ui.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -64,5 +67,44 @@ class WordChoiceTest : AppTestBase() {
         val third = playSome(9)
         assertEquals(fresh.toSet(), third.take(5).toSet())
         assertTrue("$third", shown.take(10).containsAll(third.drop(5)))
+    }
+
+    @Test fun adultWordsNeedConfirmationAndStayOutOfTheMix() {
+        launch(withSensor = false)
+        fun flip() = ui.onNodeWithText("Categoria 18+").performScrollTo().performClick()
+        assertTrue(vm.decks.none { it.adult })
+        ui.onNodeWithText("Setări").performClick()
+        flip()
+        assertFalse("asking is not enough", vm.adultOn)
+        ui.onNodeWithText("Da, avem peste 18").performClick()
+        ui.waitForIdle()
+        assertTrue(vm.decks.any { it.adult })
+        assertFalse("adulti" in vm.mixIds)
+        advance(300); shot("17-adult-settings")
+        flip()
+        ui.waitForIdle()
+        assertTrue(vm.decks.none { it.adult })
+    }
+
+    @Test fun adultWordsChangeTheBackgroundInAMix() {
+        launch(withSensor = false)
+        vm.updateAdult(true)
+        vm.decks.filter { it.id !in setOf("animale", "adulti") }.forEach { vm.toggleMix(it.id) }
+        vm.toggleMix("adulti")
+        assertEquals(setOf("animale", "adulti"), vm.mixIds)
+        openDeck("Mix de categorii")
+        ui.onNodeWithText("Începe jocul").performClick()
+        ui.onNodeWithText("Începe runda").performClick()
+        advance(3500)
+        val adult = vm.decks.first { it.adult }.words(Difficulty.ALL).toSet()
+        val colors = mutableMapOf<Boolean, MutableSet<Int>>()
+        repeat(40) {
+            val hot = vm.word in adult
+            if (hot !in colors) shot("18-background-$hot")
+            colors.getOrPut(hot) { mutableSetOf() } += backgroundColor()
+            ui.onNodeWithText("Corect").performClick()
+            advance(650)
+        }
+        assertEquals(mapOf(true to setOf(HotPink.toArgb()), false to setOf(Cream.toArgb())), colors.toMap())
     }
 }

@@ -17,7 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -188,6 +191,19 @@ private fun Settings(vm: GameViewModel) = Page(stringResource(R.string.settings)
         stringResource(if (vm.hasSensor) R.string.buttons_hint else R.string.no_sensor),
         vm.showButtons, vm.hasSensor, vm::updateButtons,
     )
+    var askAge by remember { mutableStateOf(false) }
+    SwitchRow(stringResource(R.string.adult), stringResource(R.string.adult_hint), vm.adultOn, true) {
+        if (it) askAge = true else vm.updateAdult(false)
+    }
+    if (askAge) AlertDialog(
+        onDismissRequest = { askAge = false },
+        title = { Text(stringResource(R.string.adult_title)) },
+        text = { Text(stringResource(R.string.adult_text)) },
+        confirmButton = {
+            TextButton({ askAge = false; vm.updateAdult(true) }) { Text(stringResource(R.string.adult_yes)) }
+        },
+        dismissButton = { TextButton({ askAge = false }) { Text(stringResource(R.string.back)) } },
+    )
 }
 
 @Composable
@@ -323,7 +339,7 @@ private fun Ready(vm: GameViewModel) {
 @Composable
 private fun Round(vm: GameViewModel) {
     val feedback = vm.feedback
-    val background = when (feedback) { Tilt.CORRECT -> Mint; Tilt.PASS -> Mustard; null -> Cream }
+    val background = when (feedback) { Tilt.CORRECT -> Mint; Tilt.PASS -> Mustard; null -> if (vm.isAdultWord) HotPink else Cream }
     Column(Modifier.fillMaxSize().background(background).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Text("${vm.secondsLeft}", color = if (vm.secondsLeft <= 5) Color(0xFFB3261E) else Plum, fontSize = 34.sp, fontWeight = FontWeight.Black)

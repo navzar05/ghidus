@@ -25,7 +25,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val sounds = Sounds(app)
     private val tilt = TiltDetector()
 
-    val decks = DeckRepository.load(app)
+    private val allDecks = DeckRepository.load(app)
+
+    /** Adult words stay hidden until someone confirms their age in the settings. */
+    var adultOn by mutableStateOf(prefs.getBoolean("adult", false))
+        private set
+    private val adultWords = allDecks.filter { it.adult }.flatMap { it.easy + it.hard }.toSet()
+    val isAdultWord get() = word in adultWords
+    val decks get() = allDecks.filter { adultOn || !it.adult }
     var screen by mutableStateOf(Screen.HOME)
         private set
     /** The chosen category, or null for a mix of the categories in [mixIds]. */
@@ -92,6 +99,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSound(on: Boolean) { soundOn = on; saveSettings() }
     fun updateVibration(on: Boolean) { vibrationOn = on; saveSettings() }
+    fun updateAdult(on: Boolean) {
+        adultOn = on
+        prefs.edit { putBoolean("adult", on); if (!on) putBoolean("mixAdult", false) }
+        mixIds = savedMix()
+    }
     fun updateButtons(on: Boolean) { buttonsOn = on; saveSettings() }
     fun updateTeamName(i: Int, name: String) {
         teamNames = teamNames.toMutableList().also { it[i] = name.take(18) }
@@ -112,8 +124,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Remembers what was switched off, so categories added by an update start switched on. */
     private fun savedMix(): Set<String> {
-        val all = decks.map { it.id }.toSet()
-        return (all - prefs.getStringSet("mixOff", null).orEmpty()).ifEmpty { all }
+        val all = allDecks.filter { !it.adult }.map { it.id }.toSet()
+        // Adult words join the mix only when picked by hand.
+        val adult = if (adultOn && prefs.getBoolean("mixAdult", false)) allDecks.filter { it.adult }.map { it.id } else emptyList()
+        return (all - prefs.getStringSet("mixOff", null).orEmpty() + adult).ifEmpty { all }
     }
 
     fun chooseDeck(d: Deck?) { deck = d; screen = Screen.SETUP }
@@ -122,7 +136,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit {
             putBoolean("teamsOn", teamsOn)
             putInt("teams", teamCount); putInt("rounds", rounds); putInt("seconds", seconds)
-            putString("difficulty", difficulty.name); putStringSet("mixOff", decks.map { it.id }.toSet() - mixIds)
+            putString("difficulty", difficulty.name); putStringSet("mixOff", allDecks.filter { !it.adult }.map { it.id }.toSet() - mixIds)
+            putBoolean("mixAdult", allDecks.any { it.adult && it.id in mixIds })
             teamNames.forEachIndexed { i, n -> putString("team$i", n) }
         }
         val names = if (teamsOn) List(teamCount) { teamNames[it].trim().ifEmpty { defaultName(it + 1) } } else listOf("")

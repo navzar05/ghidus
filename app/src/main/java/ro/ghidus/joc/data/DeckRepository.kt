@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 enum class Difficulty { EASY, HARD, ALL }
 
-data class Deck(val id: String, val name: String, val easy: List<String>, val hard: List<String>) {
+data class Deck(val id: String, val name: String, val easy: List<String>, val hard: List<String>, val adult: Boolean = false) {
     fun words(difficulty: Difficulty) = when (difficulty) {
         Difficulty.EASY -> easy
         Difficulty.HARD -> hard
@@ -24,7 +24,7 @@ object DeckRepository {
         val decks = JSONArray(json)
         return List(decks.length()) { i ->
             val deck = decks.getJSONObject(i)
-            Deck(deck.getString("id"), deck.getString("name"), deck.strings("words"), deck.strings("hard"))
+            Deck(deck.getString("id"), deck.getString("name"), deck.strings("words"), deck.strings("hard"), deck.optBoolean("adult"))
         }
     }
 }
